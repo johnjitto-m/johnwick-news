@@ -1,0 +1,35 @@
+# Every 30 minutes: Forex Factory's weekly calendar -> the Johnwick Trades journal (relay.py). A public repo, so the runs
+# don't use the account's free Actions minutes. The two secrets stay hidden (GitHub never shows them, not even here).
+name: News to the journal
+on:
+  schedule:
+    - cron: '7,37 * * * *'   # minutes 7 and 37 (GitHub delays runs set for :00 and :30, its busiest minutes)
+  workflow_dispatch: {}      # "Run workflow" by hand (Actions tab)
+permissions:
+  contents: read
+  actions: write             # only for the keep-alive step below
+concurrency:
+  group: news
+  cancel-in-progress: false
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download the news and hand it to the journal
+        run: python3 relay.py
+        env:
+          JOURNAL_URL: ${{ secrets.JOURNAL_URL }}
+          JOURNAL_SECRET: ${{ secrets.JOURNAL_SECRET }}
+          FF_URL: ${{ vars.FF_URL }}
+      # GitHub switches off a public repo's scheduled runs after 60 days without changes. Switching this workflow on again
+      # through GitHub's API (it is already on) counts as activity and keeps it running; once a day is enough.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%H)" = "00" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/news.yml/enable" && echo "schedule kept alive"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
